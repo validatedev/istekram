@@ -26,11 +26,19 @@
     },
     "files": [
       "main.js",
+      "window.js",
       "navigation.js",
       "res/img/icon.png",
       "package.json",
       "LICENSE"
-    ]
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
   },
   "name": "istekram",
   "productName": "Istekram",
@@ -41,26 +49,23 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --linux snap --publish never",
-    "test": "node --test"
+    "test": "node --test test/*.test.js",
+    "test:electron": "electron test/electron-smoke.cjs",
+    "build:linux": "electron-builder --linux dir --publish never",
+    "verify:binary": "node scripts/verify-binary.js"
   },
   "author": "validatedev",
   "license": "GPL",
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "@electron/fuses": "1.8.0"
   },
   "overrides": {
-    "app-builder-lib": {
-      "tar": "8.2.1",
-      "minimatch": "11.0.27",
-      "semver": "7.8.6"
-    },
-    "@electron/universal": {
-      "minimatch": "11.0.27"
-    },
-    "node-gyp": {
-      "tar": "8.2.1"
-    }
+    "tar": "8.2.1",
+    "minimatch@^9.0.3": "11.0.27",
+    "minimatch@^10.2.5": "11.0.27",
+    "semver@~7.7.3": "7.8.6"
   },
   "desktopName": "istekram.desktop"
 }
