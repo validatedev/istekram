@@ -1,37 +1,24 @@
-const { app, shell, BrowserWindow, Notification} = require('electron')
-const nativeImage = require('electron').nativeImage;
-var image = nativeImage.createFromPath(__dirname + '/res/img/icon.png'); 
+'use strict';
 
-image.setTemplateImage(true);
+const { app, BrowserWindow } = require('electron');
+const { createWindow } = require('./window');
 
-function createWindow () {
+// A remote website must never run in an explicitly weakened Electron process.
+const unsafeSwitches = ['no-sandbox', 'disable-web-security', 'ignore-certificate-errors',
+  'allow-running-insecure-content'];
+if (unsafeSwitches.some(name => app.commandLine.hasSwitch(name))) {
+  console.error('Istekram refused to launch with an insecure Chromium switch.');
+  app.exit(1);
+} else {
+  app.enableSandbox();
 
-  let win = new BrowserWindow({
-    width: 1024,
-    height: 768,
-    title: "Istekram",
-
-    icon: image,
-    webPreferences: {
-      nodeIntegration: true
-    }
-  })
-
-  win.on('page-title-updated', (evt) => {
-    evt.preventDefault();
-  });
-  win.removeMenu()
-
-  win.loadURL("https://www.instagram.com/", {
-      userAgent: 
-      win.webContents.getUserAgent().replace(/(Electron|Istekram)\/([0-9\.]+)\ /gi, "")})
-    win.webContents.on('new-window', function(event, url){
-    event.preventDefault();
-    shell.openExternal(url);
+  app.whenReady().then(() => {
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  });
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
 }
-
-app.whenReady().then(createWindow)
-
-
- 

@@ -1,0 +1,103 @@
+name: Verify Istekram
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=low
+      - name: Verify npm registry signatures (retry transient registry failures)
+        run: |
+          for attempt in 1 2 3; do
+            if npm audit signatures; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+          done
+          exit 1
+      - run: npm test
+      - name: Test packaging and audit helpers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml xvfb
+          python3 -m unittest discover -s test -p '*_test.py'
+      - name: Real Electron smoke test with its sandbox enabled
+        run: |
+          # The native helper enables Chromium's supported SUID sandbox on
+          # the disposable runner; do not disable sandboxing to pass the test.
+          node node_modules/electron/install.js
+          electron=$(node -p "require('electron')")
+          sudo chown root:root "$(dirname "$electron")/chrome-sandbox"
+          sudo chmod 4755 "$(dirname "$electron")/chrome-sandbox"
+          timeout 60s xvfb-run -a npm run test:electron
+      - run: npm run build:linux
+      - run: npm run verify:binary
+
+  snap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=low
+      - name: Verify npm registry signatures (retry transient registry failures)
+        run: |
+          for attempt in 1 2 3; do
+            if npm audit signatures; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+          done
+          exit 1
+      - name: Install local Snapcraft build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y snapd squashfs-tools python3-yaml
+          sudo systemctl enable --now snapd.socket
+          sudo snap wait system seed.loaded
+          if ! snap list lxd >/dev/null 2>&1; then sudo snap install lxd; fi
+          if ! snap list snapcraft >/dev/null 2>&1; then sudo snap install snapcraft --classic; fi
+          sudo groupadd --force --system lxd
+          sudo usermod -aG lxd "$USER"
+          sudo /snap/bin/lxd waitready
+          sudo /snap/bin/lxd init --auto
+          # Canonical's action-build uses this on ephemeral hosted runners
+          # so the local LXD build container can reach the Ubuntu archive.
+          sudo iptables -P FORWARD ACCEPT
+      - name: Build local Snap only (no store credentials or upload)
+        run: |
+          sudo -u "$USER" -E env PATH="$PATH:/snap/bin" SNAPCRAFT_BUILD_ENVIRONMENT=lxd SNAPCRAFT_BUILD_INFO=1 npm run dist
+      - name: Inspect the actual Snap
+        run: |
+          set -- dist/*.snap
+          test "$#" -eq 1 && test -f "$1"
+          python3 scripts/verify-snap.py "$1" dist/verification
+      - name: Audit exact staged Ubuntu package versions
+        run: python3 scripts/audit-staged-packages.py dist/verification/snapcraft-manifest.yaml dist/verification/staged-package-audit.json
+      - name: Retain build and evidence for review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: istekram-snap-review
+          path: |
+            dist/*.snap
+            dist/verification/
+          if-no-files-found: warn
+          retention-days: 7
