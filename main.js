@@ -1,37 +1,68 @@
-const { app, shell, BrowserWindow, Notification} = require('electron')
-const nativeImage = require('electron').nativeImage;
-var image = nativeImage.createFromPath(__dirname + '/res/img/icon.png'); 
+'use strict';
 
-image.setTemplateImage(true);
+const { app, shell, BrowserWindow, nativeImage } = require('electron');
+const path = require('node:path');
+const { isInstagramURL, isExternalURL, browserUserAgent } = require('./navigation');
 
-function createWindow () {
+const HOME = 'https://www.instagram.com/';
 
-  let win = new BrowserWindow({
-    width: 1024,
-    height: 768,
-    title: "Istekram",
-
-    icon: image,
-    webPreferences: {
-      nodeIntegration: true
-    }
-  })
-
-  win.on('page-title-updated', (evt) => {
-    evt.preventDefault();
-  });
-  win.removeMenu()
-
-  win.loadURL("https://www.instagram.com/", {
-      userAgent: 
-      win.webContents.getUserAgent().replace(/(Electron|Istekram)\/([0-9\.]+)\ /gi, "")})
-    win.webContents.on('new-window', function(event, url){
-    event.preventDefault();
-    shell.openExternal(url);
-    });
+function openExternal(url) {
+  if (isExternalURL(url)) {
+    void shell.openExternal(url).catch(error => console.error('Unable to open link:', error.message));
+  }
 }
 
-app.whenReady().then(createWindow)
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1024,
+    height: 768,
+    title: 'Istekram',
+    icon: nativeImage.createFromPath(path.join(__dirname, 'res/img/icon.png')),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true
+    }
+  });
 
+  const contents = win.webContents;
+  // Instagram is remote content. Never grant native permissions implicitly.
+  contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  contents.session.setPermissionCheckHandler(() => false);
 
- 
+  win.on('page-title-updated', event => event.preventDefault());
+  win.removeMenu();
+
+  // Restrict top-level navigation to Instagram. Other web links use the system browser.
+  contents.on('will-navigate', event => {
+    if (!isInstagramURL(event.url)) {
+      event.preventDefault();
+      openExternal(event.url);
+    }
+  });
+  contents.on('will-redirect', event => {
+    if (event.isMainFrame && !isInstagramURL(event.url)) {
+      event.preventDefault();
+    }
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: 'deny' };
+  });
+
+  // Apply the browser UA for subsequent requests in the same web contents too.
+  contents.setUserAgent(browserUserAgent(contents.getUserAgent()));
+  void win.loadURL(HOME).catch(error => console.error('Unable to load Instagram:', error.message));
+
+  return win;
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

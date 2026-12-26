@@ -3,23 +3,64 @@
     "appId": "com.validatedev.istekram",
     "icon": "./res/img/icon.png",
     "linux": {
-      "category": "Social"
-    }
+      "category": "Social",
+      "syncDesktopName": true
+    },
+    "snapcraft": {
+      "base": "core24",
+      "core24": {
+        "confinement": "strict",
+        "plugs": [
+          "network",
+          "home",
+          "audio-playback",
+          "opengl",
+          {
+            "browser-support": {
+              "interface": "browser-support",
+              "allow-sandbox": true
+            }
+          }
+        ]
+      }
+    },
+    "files": [
+      "main.js",
+      "navigation.js",
+      "res/img/icon.png",
+      "package.json",
+      "LICENSE"
+    ]
   },
   "name": "istekram",
   "productName": "Istekram",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A simple Instagram website wrapper",
   "main": "main.js",
   "icon": "./res/img/icon.png",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --linux snap"
+    "dist": "electron-builder --linux snap --publish never",
+    "test": "node --test"
   },
   "author": "validatedev",
   "license": "GPL",
   "devDependencies": {
-    "electron": "^13.1.7",
-    "electron-builder": "^22.11.7"
-  }
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.2.1",
+      "minimatch": "11.0.27",
+      "semver": "7.8.6"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.27"
+    },
+    "node-gyp": {
+      "tar": "8.2.1"
+    }
+  },
+  "desktopName": "istekram.desktop"
 }
