@@ -22,7 +22,13 @@ jobs:
           node-version: '24.24.0'
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=low
-      - run: npm audit signatures
+      - name: Verify npm registry signatures (retry transient registry failures)
+        run: |
+          for attempt in 1 2 3; do
+            if npm audit signatures; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+          done
+          exit 1
       - run: npm test
       - name: Test packaging and audit helpers
         run: |
@@ -53,7 +59,13 @@ jobs:
           node-version: '24.24.0'
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=low
-      - run: npm audit signatures
+      - name: Verify npm registry signatures (retry transient registry failures)
+        run: |
+          for attempt in 1 2 3; do
+            if npm audit signatures; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+          done
+          exit 1
       - name: Install local Snapcraft build tools
         run: |
           sudo apt-get update
